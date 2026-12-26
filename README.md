@@ -8,20 +8,28 @@ Traffic phase policies can be compared fairly when each sees the same synthetic 
 
 The simulator generates seeded arrivals in two directions, changes phases at fixed intervals and removes served vehicles. The report compares queue and conservation metrics across policies. The paired experiment reruns both policies under each seed and reports mean metric differences and standard errors.
 
+### Paired traffic policy experiment
+
+Fixed and adaptive phases are compared under the same arrival seeds; paired metric differences summarize the effect in this synthetic model.
+
 ```mermaid
 flowchart TD
-    A["Simulation ticks and random seeds"]
-    B["Run fixed and adaptive phases"]
-    C["Compare paired trial differences"]
-    D["Queue statistics report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    A["Simulation ticks and reproducible seeds"] --> B["Select next seed"]
+    B --> C["Run fixed-phase traffic simulation"]
+    B --> D["Run adaptive-phase traffic simulation"]
+    C --> E["Served, remaining and mean queue"]
+    D --> F["Served, remaining and mean queue"]
+    E --> G["Compute adaptive minus fixed deltas"]
+    F --> G
+    G --> H{"Seeds remain?"}
+    H -->|Yes| B
+    H -->|No| I["Calculate mean of paired deltas"]
+    I --> J{"More than one trial?"}
+    J -->|Yes| K["Estimate standard error"]
+    J -->|No| L["Use zero standard error in demo"]
+    K --> M["Paired statistics report"]
+    L --> M
 ```
-
-The two branches use the same input. `signal_statistics.py` contributes its own findings to the report assembled by `signal_evaluation.py`, so the results can be inspected side by side.
 
 ## Getting started
 
