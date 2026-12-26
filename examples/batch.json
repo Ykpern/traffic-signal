@@ -1,0 +1,24 @@
+[
+  {
+    "id": "baseline",
+    "scenario": {
+      "ticks": 120,
+      "seeds": [
+        3,
+        5,
+        9
+      ]
+    }
+  },
+  {
+    "id": "repeat",
+    "scenario": {
+      "ticks": 120,
+      "seeds": [
+        3,
+        5,
+        9
+      ]
+    }
+  }
+]
