@@ -1,12 +1,28 @@
 # Adaptive Traffic Signal Simulator
 
-[![Tests](https://github.com/Ykpern/traffic-signal/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/traffic-signal/actions/workflows/tests.yml)
-
 Traffic phase policies can be compared fairly when each sees the same synthetic arrivals. This queueing simulation evaluates fixed and adaptive signal decisions using repeated seeds.
 
-## How it works
+[![Tests](https://github.com/Ykpern/traffic-signal/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/traffic-signal/actions/workflows/tests.yml)
+
+## Paired trials with the same arrival seed
+
+The fixture runs 120 ticks for seeds 3, 5 and 9. Adaptive policy serves about 19.67 more vehicles on average in the paired experiment, and the conservation check passes. The reported standard error reflects only these three synthetic seeds.
+
+| Measurement | Result | Report field |
+| --- | --- | --- |
+| Core choice by average queue metric | `"adaptive"` | `best_queue_policy` |
+| Core arrival/service accounting | `true` | `conservation` |
+| Paired differences and statistical estimates | Object with `served`, `remaining`, `mean_queue` | `engineering_analysis.statistics` |
+
+`ticks` is the simulation duration in discrete steps and `seeds` controls reproducible arrival streams.
+
+Fixture: [`examples/scenario.json`](examples/scenario.json). Fields — `ticks`: integer; `seeds`: array (3 items; integer).
+
+## Change the policy, not the random arrivals
 
 The simulator generates seeded arrivals in two directions, changes phases at fixed intervals and removes served vehicles. The report compares queue and conservation metrics across policies. The paired experiment reruns both policies under each seed and reports mean metric differences and standard errors.
+
+Pairing the two policies under the same seed reduces uncontrolled arrival variation. Queue metrics are simulated effects; the model is not a validated real-world traffic controller.
 
 ### Paired traffic policy experiment
 
@@ -31,30 +47,25 @@ flowchart TD
     L --> M
 ```
 
-## Getting started
+## Interpretation limits
 
-**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
+No real road geometry, pedestrian traffic, safety timings or measured demand are used. It is a queue model, not a deployment recommendation.
+
+Further work: Add multiple intersections, measured arrivals and pedestrian constraints.
+
+## Repeat the experiment
+
+**Runtime:** Python 3.12; no external Python packages required.
 
 ```sh
 git clone https://github.com/Ykpern/traffic-signal.git
 cd traffic-signal
-```
-
-Run the complete example without starting a server:
-
-```sh
 python report_cli.py --input examples/scenario.json --output report.json
 ```
 
-For the interactive workbench, start the local service:
+The report prints to stdout; `--output` also saves JSON.
 
-```sh
-python server.py --port 8000
-```
-
-Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
-
-### Standalone domain tool
+### Direct domain commands
 
 Compare fixed and adaptive phases for a single 120-tick synthetic run with the core default seed.
 
@@ -62,103 +73,62 @@ Compare fixed and adaptive phases for a single 120-tick synthetic run with the c
 python traffic_simulator.py --ticks 120
 ```
 
-## Input and sample results
+## Implementation entry points
 
-`ticks` is the simulation duration in discrete steps and `seeds` controls reproducible arrival streams.
-
-| Field | Shape in the fixture |
-| --- | --- |
-| `ticks` | integer |
-| `seeds` | array (3 items; integer) |
-
-The shipped input in `examples/scenario.json` is reproduced below.
-
-```json
-{
-  "ticks": 120,
-  "seeds": [
-    3,
-    5,
-    9
-  ]
-}
-```
-
-### What to look for in the report
-
-The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
-
-| Result field | Meaning | Sample result |
+| Module | Responsibility | Code entry points |
 | --- | --- | --- |
-| `best_queue_policy` | Core choice by average queue metric | `"adaptive"` |
-| `conservation` | Core arrival/service accounting | `true` |
-| `engineering_analysis.statistics` | Paired differences and statistical estimates | Object with `served`, `remaining`, `mean_queue` |
+| [`traffic_simulator.py`](traffic_simulator.py) | Run fixed and adaptive phases | `simulate` |
+| [`signal_evaluation.py`](signal_evaluation.py) | Queue statistics report (scenario orchestration) | `base_run`, `run` |
+| [`signal_statistics.py`](signal_statistics.py) | Compare paired trial differences | `analyze` |
 
-The `engineering_analysis` section comes from `signal_statistics.py`. It uses the assumptions described in the implementation notes above.
-
-### Experiment
+## Follow-up experiment
 
 Change the number of ticks and compare variation across seeds rather than judging one random run.
 
-## Repository map
+<details>
+<summary>Run multiple inputs — optional local interfaces</summary>
 
-| File or directory | Responsibility |
-| --- | --- |
-| [`traffic_simulator.py`](traffic_simulator.py) | Run fixed and adaptive phases. |
-| [`signal_evaluation.py`](signal_evaluation.py) | Parse the current scenario and assemble the primary and independent reports. |
-| [`signal_statistics.py`](signal_statistics.py) | Compare paired trial differences. |
-| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
-| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
-| `server.py` | Loopback HTTP API and static workbench assets. |
-| `client.py` | Local HTTP client with JSON responses and structured errors. |
-| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
-| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
-| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
-| `.github/workflows/tests.yml` | CI commands for the repository. |
+[`server.py`](server.py) and [`dashboard/`](dashboard/) provide the local editor:
 
-## Local API and batch execution
+```sh
+python server.py --port 8000
+```
 
-The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
+Open <http://127.0.0.1:8000>; edit, run and export JSON.
+
+In another terminal, run the [client](client.py) or [batch runner](batch_runner.py):
 
 ```sh
 python client.py --port 8000 --input examples/scenario.json --output report.json
+python batch_runner.py examples/batch.json --workers 2
 ```
 
-| Method | Endpoint | Behavior |
-| --- | --- | --- |
-| `GET` | `/api/info` | Project title and request-size metadata. |
-| `GET` | `/api/scenario` | Complete sample scenario. |
-| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
-| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
+- Read: `GET /api/info`, `GET /api/scenario`
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
 
-Example of an equivalent request in PowerShell (with the server running):
+Raw HTTP request in PowerShell:
 
 ```powershell
 curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
 ```
 
-Run several scenarios locally without HTTP:
+These interfaces bind to loopback for local experimentation.
 
-```sh
-python batch_runner.py examples/batch.json --workers 2
-```
+</details>
 
-Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
+## Reproduce the checks
 
-## Tests
-
-Core checks: Conservation of vehicles across policies, reproducibility and nonnegative queue values.
-
-The scenario and `signal_statistics.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
-
-A regression check from [`test_signal_statistics.py`](test_signal_statistics.py) pins the following sample expectations (excerpt):
+[`test_signal_statistics.py`](test_signal_statistics.py) checks the sample invariants, including:
 
 ```python
 self.assertEqual(len(report['paired_trials']), 3)
 self.assertTrue(report['statistics'])
 ```
 
-Run the same standalone test scripts configured in GitHub Actions:
+Core checks: Conservation of vehicles across policies, reproducibility and nonnegative queue values.
+
+Commands in [GitHub Actions](.github/workflows/tests.yml):
 
 ```sh
 python test_traffic_simulator.py
@@ -168,9 +138,3 @@ python test_signal_statistics.py
 python test_client.py
 python test_batch_runner.py
 ```
-
-## Scope and trade-offs
-
-No real road geometry, pedestrian traffic, safety timings or measured demand are used. It is a queue model, not a deployment recommendation.
-
-A natural next step would be to add multiple intersections, measured arrivals and pedestrian constraints.
